@@ -1,7 +1,38 @@
 {% extends 'base.html' %}
+{% load l10n %}
 {% block title %}Тропа — каталог туристического снаряжения{% endblock %}
 {% block content %}
 <h1>Каталог товаров</h1>
+{% if current_user %}
+    <form method="get" action="{% url 'main' %}" class="panel form-row catalog-controls" data-catalog-controls data-results-url="{% url 'catalog_results' %}">
+        <div class="field field-search">
+            <label for="catalog-search">Поиск по названию и описанию</label>
+            <input id="catalog-search" type="search" name="q" value="{{ q }}" maxlength="150" autocomplete="off" placeholder="Например, палатка">
+        </div>
+        <div class="field">
+            <label for="catalog-category">Категория</label>
+            <select id="catalog-category" name="category">
+                <option value="">Все категории</option>
+                {% for item in categories %}
+                    <option value="{{ item.category_id|unlocalize }}"{% if item.category_id == category %} selected{% endif %}>{{ item.category_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="catalog-sort">Цена</label>
+            <select id="catalog-sort" name="sort">
+                <option value="">Без сортировки</option>
+                <option value="asc"{% if sort == 'asc' %} selected{% endif %}>По возрастанию</option>
+                <option value="desc"{% if sort == 'desc' %} selected{% endif %}>По убыванию</option>
+            </select>
+        </div>
+    </form>
+    <p id="catalog-status" class="visually-hidden" role="status"></p>
+    <div id="catalog-error" class="notice notice-error" role="alert" hidden>
+        <strong><span aria-hidden="true">!</span> Ошибка обновления</strong>
+        <p>Проверь подключение и попробуй изменить параметры ещё раз.</p>
+    </div>
+{% endif %}
 <div id="product-list">
     {% include '_catalog.html' %}
 </div>

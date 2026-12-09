@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% load static l10n %}
+{% block title %}{{ product.product_name }} — Тропа{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'main' %}">← К каталогу</a>
+<h1>{{ product.product_name }}</h1>
+<div class="product-detail">
+    <img class="detail-image" src="{% static product.image_file %}" alt="{{ product.product_name }}">
+    <div>
+        <dl class="product-specifications">
+            <dt>Производитель</dt><dd>{{ product.manufacturer.manufacturer_name }}</dd>
+            <dt>Категория</dt><dd>{{ product.subcategory.category.category_name }}</dd>
+            <dt>Материал</dt><dd>{{ product.material }}</dd>
+            <dt>Цена</dt><dd><strong>{{ product.price|floatformat:2 }} ₽</strong></dd>
+        </dl>
+        <p>{{ product.description }}</p>
+    </div>
+</div>
+<section aria-labelledby="stock-title">
+    <h2 id="stock-title">Исполнения и остатки</h2>
+    {% if stock_items %}
+        <div class="table-wrap stock-table">
+            <table>
+                <thead><tr><th scope="col">Исполнение</th><th scope="col" class="numeric">В наличии, шт.</th></tr></thead>
+                <tbody>
+                    {% for stock in stock_items %}
+                        <tr data-stock-id="{{ stock.stock_item_id|unlocalize }}" data-available="{{ stock.available_quantity|unlocalize }}">
+                            <td>{{ stock.variant.variant_name }}</td><td class="numeric">{{ stock.available_quantity }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>Для этого товара пока нет исполнений.</p>
+    {% endif %}
+</section>
+{% if has_available_stock %}
+    <form method="post" class="panel form-stack compact-form" data-product-form>
+        {% csrf_token %}
+        {% for error in form.non_field_errors %}
+            <div class="notice notice-error" role="alert">
+                <strong><span aria-hidden="true">!</span> Ошибка</strong>
+                <p>{{ error }}</p>
+            </div>
+        {% endfor %}
+        <div class="field">
+            {{ form.stock_id.label_tag }}
+            {{ form.stock_id }}
+            {{ form.stock_id.errors }}
+        </div>
+        <div class="field">
+            {{ form.quantity.label_tag }}
+            {{ form.quantity }}
+            {{ form.quantity.errors }}
+        </div>
+        <div class="actions"><button class="accent" type="submit">Добавить в корзину</button></div>
+    </form>
+{% elif stock_items %}
+    <div class="notice notice-warning" role="status">
+        <strong><span aria-hidden="true">⚠</span> Нет в наличии</strong>
+        <p>Выбери другую модель в каталоге.</p>
+    </div>
+{% endif %}
+{% endblock %}

@@ -1,12 +1,10 @@
 import sqlite3
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
-from os import environ
-from pathlib import Path
 
-FOLDER = Path(__file__).resolve().parent.parent
-DATABASE = Path(environ.get('TROPA_DB_PATH', str(FOLDER / 'db.sqlite3'))).expanduser().resolve()
-RESOURCES = FOLDER / 'static'
+from config.runtime import BASE_DIR, DATABASE, ensure_database
+
+RESOURCES = BASE_DIR / 'static'
 ORDER_DATE = date(2027, 6, 1)
 MONTH_START = date(2027, 5, 1)
 
@@ -18,34 +16,60 @@ def calculate_price(base_price, ordered_last_month):
     return price.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
+def _product_rows(connection):
+    return connection.execute('''
+        SELECT p.*, c.category_name, m.manufacturer_name,
+               COALESCE(SUM(s.available_quantity), 0) AS stock,
+               EXISTS (
+                   SELECT 1
+                   FROM OrderItems oi
+                   JOIN Orders o ON o.order_id = oi.order_id
+                   JOIN StockItems si ON si.stock_item_id = oi.stock_item_id
+                   WHERE si.product_id = p.product_id
+                     AND o.order_date >= ? AND o.order_date < ?
+               ) AS ordered_last_month
+        FROM Products p
+        JOIN Subcategories sub ON sub.subcategory_id = p.subcategory_id
+        JOIN Categories c ON c.category_id = sub.category_id
+        JOIN Manufacturers m ON m.manufacturer_id = p.manufacturer_id
+        LEFT JOIN StockItems s ON s.product_id = p.product_id
+        GROUP BY p.product_id
+        ORDER BY p.product_id
+    ''', (MONTH_START.isoformat(), ORDER_DATE.isoformat())).fetchall()
+
+
 def load_products(db_path=DATABASE):
+    ensure_database(db_path)
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
     try:
-        return connection.execute('''
-            SELECT p.*, c.category_name, m.manufacturer_name,
-                   COALESCE(SUM(s.available_quantity), 0) AS stock,
-                   EXISTS (
-                       SELECT 1
-                       FROM OrderItems oi
-                       JOIN Orders o ON o.order_id = oi.order_id
-                       JOIN StockItems si ON si.stock_item_id = oi.stock_item_id
-                       WHERE si.product_id = p.product_id
-                         AND o.order_date >= ? AND o.order_date < ?
-                   ) AS ordered_last_month
-            FROM Products p
-            JOIN Subcategories sub ON sub.subcategory_id = p.subcategory_id
-            JOIN Categories c ON c.category_id = sub.category_id
-            JOIN Manufacturers m ON m.manufacturer_id = p.manufacturer_id
-            LEFT JOIN StockItems s ON s.product_id = p.product_id
-            GROUP BY p.product_id
-            ORDER BY p.product_id
-        ''', (MONTH_START.isoformat(), ORDER_DATE.isoformat())).fetchall()
+        return _product_rows(connection)
     finally:
         connection.close()
 
 
-def create_order(user_id, items, db_path=DATABASE):
+def _receipt_order(connection, token, user_id):
+    connection.execute('''
+        CREATE TABLE IF NOT EXISTS CheckoutReceipts (
+            token TEXT NOT NULL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES Users(user_id),
+            order_id INTEGER REFERENCES Orders(order_id) ON DELETE SET NULL
+        )
+    ''')
+    receipt = connection.execute(
+        'SELECT user_id, order_id FROM CheckoutReceipts WHERE token = ?',
+        (token,),
+    ).fetchone()
+    if receipt is None:
+        return None
+    if receipt['user_id'] != user_id:
+        raise ValueError('Получатель изменился. Откройте корзину и подтвердите заказ снова.')
+    if receipt['order_id'] is None:
+        raise ValueError('Этот заказ уже был оформлен и затем удалён. Создайте новый заказ.')
+    return receipt['order_id']
+
+
+def create_order(user_id, items, db_path=DATABASE, *, checkout_token=None):
     """items — список пар (ID товарной позиции, количество)."""
     if not items:
         raise ValueError('В заказе нет товаров.')
@@ -55,14 +79,22 @@ def create_order(user_id, items, db_path=DATABASE):
             raise ValueError('Укажите товар и положительное целое количество.')
         quantities[stock_id] = quantities.get(stock_id, 0) + quantity
 
+    ensure_database(db_path)
     connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
     try:
         connection.execute('PRAGMA foreign_keys = ON')
         # Остатки проверяются и изменяются в одной транзакции.
         connection.execute('BEGIN IMMEDIATE')
         if not connection.execute('SELECT 1 FROM Users WHERE user_id = ?', (user_id,)).fetchone():
             raise ValueError('Пользователь не найден.')
-        products = {p['product_id']: p for p in load_products(db_path)}
+        if checkout_token is not None:
+            order_id = _receipt_order(connection, checkout_token, user_id)
+            if order_id is not None:
+                connection.commit()
+                return order_id
+
+        products = {product['product_id']: product for product in _product_rows(connection)}
         order_id = connection.execute(
             'INSERT INTO Orders (order_date, user_id) VALUES (?, ?)',
             (ORDER_DATE.isoformat(), user_id)
@@ -83,6 +115,11 @@ def create_order(user_id, items, db_path=DATABASE):
             connection.execute(
                 'UPDATE StockItems SET available_quantity = available_quantity - ? WHERE stock_item_id = ?',
                 (quantity, stock_id)
+            )
+        if checkout_token is not None:
+            connection.execute(
+                'INSERT INTO CheckoutReceipts (token, user_id, order_id) VALUES (?, ?, ?)',
+                (checkout_token, user_id, order_id),
             )
         connection.commit()
         return order_id

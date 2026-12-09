@@ -130,6 +130,10 @@ class User(models.Model):
     login = models.TextField(blank=True, null=True)
     role = models.ForeignKey(Role, models.DO_NOTHING, blank=True, null=True)
 
+    @property
+    def full_name(self):
+        return ' '.join(part for part in (self.last_name, self.first_name, self.patronymic) if part)
+
     class Meta:
         managed = False
         db_table = 'Users'

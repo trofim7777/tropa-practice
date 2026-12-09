@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% load l10n %}
+{% block title %}Корзина — Тропа{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'main' %}">← К каталогу</a>
+<h1>Корзина</h1>
+{% if cart_items %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Товар</th>
+                    <th scope="col">Исполнение</th>
+                    <th scope="col">Количество</th>
+                    <th scope="col" class="numeric">Цена</th>
+                    <th scope="col" class="numeric">Сумма</th>
+                    <th scope="col">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in cart_items %}
+                    <tr>
+                        <th scope="row">
+                            {% if item.product %}
+                                <a href="{% url 'product_detail' item.product.product_id %}">{{ item.product.product_name }}</a>
+                            {% else %}
+                                Позиция недоступна
+                            {% endif %}
+                        </th>
+                        <td>{{ item.variant }}</td>
+                        <td>
+                            {% if item.available_quantity > 0 %}
+                                <form class="form-row quantity-form" method="post" action="{% url 'cart_update' item.stock_id %}">
+                                    {% csrf_token %}
+                                    <label class="visually-hidden" for="quantity-{{ item.stock_id|unlocalize }}">Количество — {{ item.product.product_name }}, {{ item.variant }}</label>
+                                    <input id="quantity-{{ item.stock_id|unlocalize }}" type="number" name="quantity" value="{{ item.quantity|unlocalize }}" min="1" max="{{ item.available_quantity|unlocalize }}" step="1" required>
+                                    <button class="secondary" type="submit">Изменить</button>
+                                </form>
+                            {% else %}
+                                {{ item.quantity }} шт.
+                            {% endif %}
+                            <small>Доступно {{ item.available_quantity }} шт.</small>
+                        </td>
+                        <td class="numeric">{{ item.unit_price|floatformat:2 }} ₽</td>
+                        <td class="numeric">{{ item.subtotal|floatformat:2 }} ₽</td>
+                        <td>
+                            <form method="post" action="{% url 'cart_remove' item.stock_id %}" data-confirm="Удалить эту позицию из корзины?">
+                                {% csrf_token %}
+                                <button class="danger" type="submit">Удалить</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="cart-total">Итого <strong>{{ cart_total|floatformat:2 }} ₽</strong></p>
+    {% if not cart_can_confirm %}
+        <div class="notice notice-warning" role="alert">
+            <strong><span aria-hidden="true">⚠</span> Изменились остатки</strong>
+            <p>Уменьши количество до доступного или удали товар из корзины.</p>
+        </div>
+    {% endif %}
+    <div class="actions">
+        <form method="post" action="{% url 'cart_confirm' %}" data-confirm="Подтвердить заказ и списать выбранные товары из остатков?">
+            {% csrf_token %}
+            <input type="hidden" name="checkout_token" value="{{ checkout_token }}">
+            <button class="accent" type="submit"{% if not cart_can_confirm %} disabled{% endif %}>Подтвердить заказ</button>
+        </form>
+        <form method="post" action="{% url 'cart_clear' %}" data-confirm="Очистить корзину и отменить оформление заказа?">
+            {% csrf_token %}
+            <button class="danger" type="submit">Очистить корзину</button>
+        </form>
+    </div>
+{% else %}
+    <p>Корзина пуста.</p>
+    <a class="accent" href="{% url 'main' %}">Выбрать товары</a>
+{% endif %}
+{% endblock %}

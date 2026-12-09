@@ -1,5 +1,6 @@
 .venv/
 .idea/
+.local/
 __pycache__/
 *.db-journal
 *.db-wal

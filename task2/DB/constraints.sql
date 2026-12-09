@@ -43,7 +43,7 @@ DROP TABLE StockItems;
 ALTER TABLE StockItems_new RENAME TO StockItems;
 
 CREATE TABLE Orders_new (
-    order_id INTEGER PRIMARY KEY,
+    order_id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_date TEXT NOT NULL,
     user_id INTEGER NOT NULL REFERENCES Users(user_id)
 );
@@ -52,7 +52,7 @@ DROP TABLE Orders;
 ALTER TABLE Orders_new RENAME TO Orders;
 
 CREATE TABLE OrderItems_new (
-    order_item_id INTEGER PRIMARY KEY,
+    order_item_id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INTEGER NOT NULL REFERENCES Orders(order_id),
     stock_item_id INTEGER NOT NULL REFERENCES StockItems(stock_item_id),
     quantity INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity > 0),

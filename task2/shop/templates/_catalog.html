@@ -1,6 +1,10 @@
 {% load static %}
 {% for product in products %}
+{% if current_user %}
+<a href="{% url 'product_detail' product.product_id %}" class="main-card card-link {{ product.bg_class }}" aria-label="Открыть товар «{{ product.product_name }}»">
+{% else %}
 <div class="main-card {{ product.bg_class }}">
+{% endif %}
     <img class="product-pic" src="{% static product.image_file %}" alt="{{ product.product_name }}">
     <div class="manufacturer">{{ product.manufacturer.manufacturer_name }}</div>
     <div class="product-info">
@@ -10,7 +14,7 @@
         <div>Материал: {{ product.material }}</div>
     </div>
     <div class="price"><b>{{ product.price|floatformat:2 }} ₽</b></div>
-</div>
+{% if current_user %}</a>{% else %}</div>{% endif %}
 {% empty %}
-<p>В каталоге пока нет товаров.</p>
+<p>Товары не найдены.</p>
 {% endfor %}

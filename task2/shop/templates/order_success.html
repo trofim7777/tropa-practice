@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Заказ оформлен — Тропа{% endblock %}
+{% block content %}
+<h1>Заказ оформлен</h1>
+<div class="panel form-stack compact-form">
+    <p>Заказ № {{ order_id }} от {{ order_date|date:'d.m.Y' }} подтверждён.</p>
+    <div class="actions"><a class="accent" href="{% url 'main' %}">Вернуться в каталог</a></div>
+</div>
+{% endblock %}
